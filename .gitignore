@@ -1,0 +1,9 @@
+.aws-sam/
+samconfig.toml
+layers/rmapi/.build-tmp/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+salida/
+*.epub

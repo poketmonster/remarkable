@@ -1,0 +1,171 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Enviar artículos web al reMarkable. Una Function URL recibe la URL (con token)
+  y lanza en asíncrono una Lambda que extrae el artículo, genera un EPUB y lo sube
+  con rmapi. Sin costes fijos: solo se paga por uso (en la práctica, 0 €).
+
+Parameters:
+  ApiToken:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+    Description: Token secreto que deben enviar el móvil y el bookmarklet (genera uno con `openssl rand -hex 24`).
+  DeviceTokenParam:
+    Type: String
+    Default: /remarkable/device-token
+    AllowedPattern: "^/[A-Za-z0-9_./-]+$"
+    Description: Nombre del parámetro SSM (SecureString) con el device token del reMarkable (lo crea scripts/emparejar.py).
+  DefaultFolder:
+    Type: String
+    Default: /Artículos
+    Description: Carpeta del reMarkable donde se dejan los artículos si no se indica otra. Se crea si no existe.
+  NotificationEmail:
+    Type: String
+    Default: ""
+    Description: (Opcional) Email al que avisar cuando un envío falla del todo y acaba en la cola de errores.
+
+Conditions:
+  HasEmail: !Not [!Equals [!Ref NotificationEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    LoggingConfig:
+      LogFormat: Text
+
+Resources:
+  # ---------- Recepción: Function URL pública protegida por token ----------
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/ingest/
+      Handler: app.handler
+      MemorySize: 128
+      Timeout: 10
+      Environment:
+        Variables:
+          API_TOKEN: !Ref ApiToken
+          PROCESS_FUNCTION: !Ref ProcessFunction
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ProcessFunction
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins: ["*"]
+          AllowMethods: [GET, POST]
+          AllowHeaders: [content-type, authorization, x-token]
+
+  # Desde finales de 2025 una Function URL pública necesita también permiso
+  # lambda:InvokeFunction (limitado a llamadas vía Function URL).
+  IngestUrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref IngestFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  IngestLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${IngestFunction}
+      RetentionInDays: 30
+
+  # ---------- Procesado: URL → EPUB → reMarkable ----------
+  ProcessFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/process/
+      Handler: app.handler
+      MemorySize: 1024
+      Timeout: 300
+      EphemeralStorage:
+        Size: 1024
+      Layers:
+        - !Ref RmapiLayer
+      Environment:
+        Variables:
+          DEVICE_TOKEN_PARAM: !Ref DeviceTokenParam
+          DEFAULT_FOLDER: !Ref DefaultFolder
+          RMAPI_BIN: /opt/bin/rmapi
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ssm:GetParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DeviceTokenParam}
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: "*"
+              Condition:
+                StringEquals:
+                  kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+      EventInvokeConfig:
+        MaximumRetryAttempts: 2
+        MaximumEventAgeInSeconds: 3600
+        DestinationConfig:
+          OnFailure:
+            Type: SQS
+            Destination: !GetAtt FailedQueue.Arn
+
+  ProcessLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ProcessFunction}
+      RetentionInDays: 30
+
+  RmapiLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      Description: Binario rmapi (github.com/ddvk/rmapi) en /opt/bin
+      ContentUri: layers/rmapi/
+      CompatibleRuntimes: [python3.13]
+      CompatibleArchitectures: [arm64]
+    Metadata:
+      BuildMethod: makefile
+      BuildArchitecture: arm64
+
+  # ---------- Fallos: cola de mensajes fallidos (DLQ) + aviso opcional ----------
+  FailedQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600 # 14 días
+
+  FailureTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasEmail
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref NotificationEmail
+
+  FailureAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasEmail
+    Properties:
+      AlarmDescription: Un artículo no se pudo enviar al reMarkable (mira la cola de errores).
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt FailedQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref FailureTopic]
+
+Outputs:
+  EndpointUrl:
+    Description: URL a la que envían el móvil y el bookmarklet
+    Value: !GetAtt IngestFunctionUrl.FunctionUrl
+  FailedQueueUrl:
+    Description: Cola con los envíos que fallaron tras los reintentos
+    Value: !Ref FailedQueue
+  ProcessLogGroup:
+    Description: Logs del procesado (para ver por qué falló algo)
+    Value: !Ref ProcessLogs
