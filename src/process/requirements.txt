@@ -1,0 +1,6 @@
+requests==2.34.2
+readability-lxml==0.9
+lxml==6.1.3
+lxml_html_clean==0.4.7
+EbookLib==0.21
+Pillow==13.0.0

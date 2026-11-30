@@ -1,0 +1,3 @@
+-r src/process/requirements.txt
+boto3
+pytest
