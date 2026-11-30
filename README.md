@@ -153,6 +153,17 @@ La versión legible está en [`bookmarklet/enviar.js`](bookmarklet/enviar.js).
 > El token va en la URL del marcador y queda en el historial del navegador. Para uso personal es
 > razonable; si se filtra, genera otro y vuelve a desplegar con `sam deploy --parameter-overrides ApiToken=NUEVO`.
 
+### Alternativa sin JavaScript
+
+Si tu navegador bloquea scripts (p. ej. Brave con "Bloquear scripts"), los bookmarklets no
+funcionan. Guarda en su lugar un marcador normal a:
+
+```
+https://TU-ENDPOINT/?token=TU_TOKEN
+```
+
+Abre una página con una caja donde pegas la URL del artículo (y, si quieres, la carpeta) y pulsas **Enviar**.
+
 ## Cuando algo falla
 
 - **Respuesta inmediata con error** (token incorrecto, URL no válida): lo ves en el aviso del móvil

@@ -54,6 +54,28 @@ def _response(status: int, payload: dict, fmt: str = "json") -> dict:
     }
 
 
+def _form_page(token: str) -> dict:
+    """Página sin JavaScript para pegar una URL (útil si el navegador bloquea scripts).
+    Se guarda como marcador normal: https://.../?token=XXX"""
+    t = html.escape(token, quote=True)
+    body = (
+        "<!doctype html><html lang='es'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Enviar a reMarkable</title></head>"
+        "<body style='font-family:system-ui,sans-serif;max-width:40em;margin:2em auto;padding:0 1em'>"
+        "<h2>Enviar a reMarkable</h2>"
+        "<form method='get' action=''>"
+        f"<input type='hidden' name='token' value='{t}'>"
+        "<p><label>URL del artículo<br>"
+        "<input name='url' type='url' required autofocus style='width:100%;padding:.5em;font-size:1em'></label></p>"
+        "<p><label>Carpeta (opcional)<br>"
+        "<input name='folder' placeholder='/Artículos' style='width:100%;padding:.5em;font-size:1em'></label></p>"
+        "<p><button type='submit' style='padding:.6em 1.4em;font-size:1em'>Enviar</button></p>"
+        "</form></body></html>"
+    )
+    return {"statusCode": 200, "headers": {"Content-Type": "text/html; charset=utf-8"}, "body": body}
+
+
 def _parse(event: dict) -> tuple[dict, str | None]:
     """Devuelve (campos, token) a partir de query string, cabeceras y cuerpo."""
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
@@ -106,6 +128,8 @@ def handler(event, context):
         return _response(401, {"ok": False, "message": "Token incorrecto"}, fmt)
 
     url = _find_url(fields)
+    if not url and method == "GET" and not any(fields.get(k) for k in ("url", "text", "link")):
+        return _form_page(token)
     if not url:
         return _response(400, {"ok": False, "message": "No se encontró ninguna URL"}, fmt)
     parsed = urlparse(url)
