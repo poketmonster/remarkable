@@ -121,3 +121,33 @@ def test_handler_rmapi_failure_raises(site, fake_rmapi, monkeypatch):
     with pytest.raises(rmapi.RmapiError):
         process_app.handler({"url": f"{site}/articulo.html"}, None)
     assert not os.path.exists(rmapi.CONFIG)
+
+
+def test_fetch_retries_with_honest_user_agent(monkeypatch):
+    import extract
+
+    seen = []
+
+    class Resp:
+        def __init__(self, status):
+            self.status_code, self.url = status, "https://x.test/a"
+            self.headers = {"Content-Type": "text/html; charset=utf-8"}
+            self.encoding = "utf-8"
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise extract.requests.HTTPError(str(self.status_code))
+
+        def iter_content(self, n):
+            yield b"<html><body>ok</body></html>"
+
+        def close(self):
+            pass
+
+    def fake_get(url, headers, **kw):
+        seen.append(headers["User-Agent"])
+        return Resp(429 if len(seen) == 1 else 200)
+
+    monkeypatch.setattr(extract.requests, "get", fake_get)
+    assert "ok" in extract.fetch("https://x.test/a").text
+    assert seen == [extract.USER_AGENT, extract.HONEST_USER_AGENT]

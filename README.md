@@ -96,7 +96,7 @@ Si pusiste email, AWS te manda un correo para confirmar la suscripción: acépta
 ```bash
 curl -X POST "https://TU-ENDPOINT/" \
   -H "Authorization: Bearer TU_TOKEN" -H "Accept: text/plain" -H "Content-Type: text/plain" \
-  -d "https://es.wikipedia.org/wiki/Papel_electrónico"
+  -d "https://URL-DE-UN-ARTICULO-CUALQUIERA"
 # → Enviado al reMarkable ✓
 ```
 
