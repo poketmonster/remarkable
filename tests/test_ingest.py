@@ -112,3 +112,11 @@ def test_curl_default_form_content_type(ingest):
     r = ingest.handler(ev(body="https://ej.com/a-b", headers={
         "x-token": TOKEN, "content-type": "application/x-www-form-urlencoded"}), None)
     assert r["statusCode"] == 202 and payload(ingest)["url"] == "https://ej.com/a-b"
+
+
+def test_get_without_url_shows_form(ingest):
+    r = ingest.handler(ev("GET", qs={"token": TOKEN}), None)
+    assert r["statusCode"] == 200 and "<form" in r["body"] and TOKEN in r["body"]
+    assert not ingest.calls
+    # sin token no se enseña el formulario
+    assert ingest.handler(ev("GET", qs={}), None)["statusCode"] == 401

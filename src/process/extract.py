@@ -21,6 +21,9 @@ HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
 }
+# Algunas webs (p. ej. Wikipedia) bloquean desde IPs de AWS a quien se hace pasar
+# por navegador y piden un User-Agent que identifique la herramienta.
+HONEST_USER_AGENT = "remarkable-articulos/1.0 (herramienta personal para leer artículos en un e-reader)"
 MAX_PAGE_BYTES = 15 * 1024 * 1024
 
 # Atributos donde las webs esconden la URL real de imágenes con lazy-loading.
@@ -69,6 +72,10 @@ class Fetched:
 def fetch(url: str, timeout: int = 25) -> Fetched:
     try:
         resp = requests.get(url, headers=HEADERS, timeout=timeout, stream=True)
+        if resp.status_code in (403, 429):
+            resp.close()
+            resp = requests.get(url, headers={**HEADERS, "User-Agent": HONEST_USER_AGENT},
+                                timeout=timeout, stream=True)
         resp.raise_for_status()
     except requests.RequestException as exc:
         raise FetchError(f"No se pudo descargar {url}: {exc}") from exc

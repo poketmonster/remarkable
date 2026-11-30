@@ -96,7 +96,7 @@ Si pusiste email, AWS te manda un correo para confirmar la suscripción: acépta
 ```bash
 curl -X POST "https://TU-ENDPOINT/" \
   -H "Authorization: Bearer TU_TOKEN" -H "Accept: text/plain" -H "Content-Type: text/plain" \
-  -d "https://es.wikipedia.org/wiki/Papel_electrónico"
+  -d "https://URL-DE-UN-ARTICULO-CUALQUIERA"
 # → Enviado al reMarkable ✓
 ```
 
@@ -152,6 +152,17 @@ La versión legible está en [`bookmarklet/enviar.js`](bookmarklet/enviar.js).
 
 > El token va en la URL del marcador y queda en el historial del navegador. Para uso personal es
 > razonable; si se filtra, genera otro y vuelve a desplegar con `sam deploy --parameter-overrides ApiToken=NUEVO`.
+
+### Alternativa sin JavaScript
+
+Si tu navegador bloquea scripts (p. ej. Brave con "Bloquear scripts"), los bookmarklets no
+funcionan. Guarda en su lugar un marcador normal a:
+
+```
+https://TU-ENDPOINT/?token=TU_TOKEN
+```
+
+Abre una página con una caja donde pegas la URL del artículo (y, si quieres, la carpeta) y pulsas **Enviar**.
 
 ## Cuando algo falla
 
